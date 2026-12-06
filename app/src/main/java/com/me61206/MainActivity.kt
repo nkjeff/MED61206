@@ -57,6 +57,8 @@ data class MediaFile(
     val mime: String,
     val size: Long,
     val dateAdded: Long,
+    val durationMs: Long,
+    val isVideo: Boolean,
     val tags: Set<String>
 )
 
@@ -120,7 +122,8 @@ class MainActivity : ComponentActivity() {
             MediaStore.Files.FileColumns.MIME_TYPE,
             MediaStore.Files.FileColumns.SIZE,
             MediaStore.Files.FileColumns.DATE_ADDED,
-            MediaStore.Files.FileColumns.RELATIVE_PATH
+            MediaStore.Files.FileColumns.RELATIVE_PATH,
+            MediaStore.Video.VideoColumns.DURATION
         )
         val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE}=? OR ${MediaStore.Files.FileColumns.MEDIA_TYPE}=?"
         val selectionArgs = arrayOf(
@@ -136,6 +139,7 @@ class MainActivity : ComponentActivity() {
                 val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE)
                 val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_ADDED)
                 val pathCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.RELATIVE_PATH)
+                val durationCol = cursor.getColumnIndex(MediaStore.Video.VideoColumns.DURATION)
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
                     val mediaType = cursor.getInt(typeCol)
@@ -153,7 +157,9 @@ class MainActivity : ComponentActivity() {
                         MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                     result += MediaFile(
                         ContentUris.withAppendedId(base, id), name, mime,
-                        cursor.getLong(sizeCol), cursor.getLong(dateCol), tags
+                        cursor.getLong(sizeCol), cursor.getLong(dateCol),
+                        if (mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO && durationCol >= 0) cursor.getLong(durationCol) else 0L,
+                        mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO, tags
                     )
                 }
             }
@@ -240,16 +246,37 @@ private fun MediaHome(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             items(filtered, key = { it.uri.toString() }) { file ->
-                AsyncImage(
-                    model = file.uri,
-                    contentDescription = null,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(9f / 16f)
                         .background(Black)
-                        .clickable { openMedia(file) },
-                    contentScale = ContentScale.Crop
-                )
+                        .clickable { openMedia(file) }
+                ) {
+                    AsyncImage(
+                        model = file.uri,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                    if (file.isVideo) {
+                        Text(
+                            text = "▶",
+                            color = White,
+                            fontSize = 16.sp,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                        Text(
+                            text = formatDuration(file.durationMs),
+                            color = White,
+                            fontSize = 9.sp,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .background(Black.copy(alpha = 0.72f))
+                                .padding(horizontal = 2.dp, vertical = 1.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -262,5 +289,17 @@ private fun ModeWord(word: String, modifier: Modifier = Modifier, onClick: () ->
         contentAlignment = Alignment.Center
     ) {
         Text(word, color = White, fontSize = 13.sp, textAlign = TextAlign.Center)
+    }
+}
+
+private fun formatDuration(durationMs: Long): String {
+    val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.ROOT, "%d:%02d", minutes, seconds)
     }
 }
