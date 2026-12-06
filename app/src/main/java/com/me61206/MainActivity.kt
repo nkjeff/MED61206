@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,9 +61,11 @@ data class MediaFile(
 )
 
 class MainActivity : ComponentActivity() {
+    private var permissionRefresh by mutableIntStateOf(0)
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { loadMedia() }
+    ) { permissionRefresh++ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +77,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize(), color = Black) {
                     MediaHome(
+                        refreshKey = permissionRefresh,
                         filesProvider = { queryMedia() },
                         openMedia = { file ->
                             try {
@@ -107,8 +109,6 @@ class MainActivity : ComponentActivity() {
                 ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
             }) permissionLauncher.launch(permissions)
     }
-
-    private fun loadMedia() { }
 
     private fun queryMedia(): List<MediaFile> {
         val result = mutableListOf<MediaFile>()
@@ -164,6 +164,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MediaHome(
+    refreshKey: Int,
     filesProvider: () -> List<MediaFile>,
     openMedia: (MediaFile) -> Unit
 ) {
@@ -172,9 +173,8 @@ private fun MediaHome(
     var useAnd by remember { mutableStateOf(false) }
     var selectedTags by remember { mutableStateOf(setOf<String>()) }
     var allFiles by remember { mutableStateOf(emptyList<MediaFile>()) }
-    val context = LocalContext.current
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(refreshKey) {
         allFiles = filesProvider()
     }
 
