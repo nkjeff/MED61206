@@ -45,7 +45,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import coil.ImageLoader
 import coil.compose.AsyncImage
+import coil.decode.VideoFrameDecoder
+import androidx.compose.ui.platform.LocalContext
 import java.util.Locale
 
 private val Black = Color(0xFF000000)
@@ -179,6 +182,12 @@ private fun MediaHome(
     var useAnd by remember { mutableStateOf(false) }
     var selectedTags by remember { mutableStateOf(setOf<String>()) }
     var allFiles by remember { mutableStateOf(emptyList<MediaFile>()) }
+    val context = LocalContext.current
+    val imageLoader = remember(context) {
+        ImageLoader.Builder(context)
+            .components { add(VideoFrameDecoder.Factory()) }
+            .build()
+    }
 
     LaunchedEffect(refreshKey) {
         allFiles = filesProvider()
@@ -255,6 +264,7 @@ private fun MediaHome(
                 ) {
                     AsyncImage(
                         model = file.uri,
+                        imageLoader = imageLoader,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
