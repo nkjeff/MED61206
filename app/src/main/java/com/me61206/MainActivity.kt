@@ -148,13 +148,34 @@ class MainActivity : ComponentActivity() {
                     val mediaType = cursor.getInt(typeCol)
                     val name = cursor.getString(nameCol) ?: ""
                     val mime = cursor.getString(mimeCol) ?: if (mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO) "video/*" else "image/*"
+                    // ColorOS may place screen recordings inside a Screenshots album.
+                    // Inspect both RELATIVE_PATH and DISPLAY_NAME, and let recording
+                    // detection take precedence over screenshot-folder detection.
                     val path = (cursor.getString(pathCol) ?: "").lowercase(Locale.ROOT)
+                    val normalizedName = name.lowercase(Locale.ROOT)
+                    val isVideo = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                    val recordingHints = listOf(
+                        "screenrecord", "screen record", "screen_record", "screen-record",
+                        "screenrecording", "screen recording", "screen_recording",
+                        "screen-recorder", "screenrecorder", "录屏", "屏幕录制"
+                    )
+                    val screenshotHints = listOf(
+                        "screenshots", "screenshot", "screen_shot", "screen-shot",
+                        "截屏", "截图"
+                    )
+                    val isRecording = recordingHints.any {
+                        path.contains(it) || normalizedName.contains(it)
+                    } || (isVideo && screenshotHints.any { path.contains(it) })
+                    val isScreenshot = !isRecording && !isVideo && screenshotHints.any {
+                        path.contains(it) || normalizedName.contains(it)
+                    }
                     val tags = buildSet {
-                        if (mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO) add("视频") else add("图片")
-                        if (path.contains("screenrecord") || path.contains("screen record") || path.contains("录屏")) add("录屏")
-                        if (path.contains("screenshots") || path.contains("screenshot") || path.contains("截屏")) add("截屏")
-                        if (path.contains("bluetooth")) add("蓝牙")
-                        if (path.contains("download")) add("下载")
+                        if (isVideo) add("视频") else add("图片")
+                        if (isRecording) add("录屏")
+                        if (isScreenshot) add("截屏")
+                        if (path.contains("bluetooth") || normalizedName.contains("bluetooth")) add("蓝牙")
+                        if (path.contains("download") || path.contains("下载") ||
+                            normalizedName.contains("download")) add("下载")
                     }
                     val base = if (mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
                         MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
